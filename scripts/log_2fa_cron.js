@@ -1,34 +1,43 @@
-#!/usr/bin/env node
-
-require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
-const { loadSeed } = require('../src/services/seedService');
-const { generateTotpCode } = require('../src/crypto/totp');
+const { getSeed } = require('../src/services/seedService');
+const { generateTotp } = require('../src/crypto/totp');
 
-(async () => {
+const LOG_FILE = '/cron/last_code.txt';
+
+function logLine(line) {
+  fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
+  fs.appendFileSync(LOG_FILE, line + '\n', 'utf8');
+  console.log(line);
+}
+
+function formatTimestamp(date) {
+  const pad = (n) => n.toString().padStart(2, '0');
+  const year = date.getUTCFullYear();
+  const month = pad(date.getUTCMonth() + 1);
+  const day = pad(date.getUTCDate());
+  const hour = pad(date.getUTCHours());
+  const minute = pad(date.getUTCMinutes());
+  const second = pad(date.getUTCSeconds());
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}`;
+}
+
+function main() {
   try {
-    const hexSeed = await loadSeed();
-    if (!hexSeed) {
-      console.error('Seed not decrypted yet');
-      process.exit(1);
+    const seedHex = getSeed();
+
+    if (!seedHex) {
+      logLine('Seed not decrypted yet');
+      return;
     }
 
-    const code = generateTotpCode(hexSeed);
-
-    // UTC timestamp: YYYY-MM-DD HH:MM:SS
-    const now = new Date();
-    const year = now.getUTCFullYear();
-    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const day = String(now.getUTCDate()).padStart(2, '0');
-    const hours = String(now.getUTCHours()).padStart(2, '0');
-    const minutes = String(now.getUTCMinutes()).padStart(2, '0');
-    const seconds = String(now.getUTCSeconds()).padStart(2, '0');
-
-    const timestamp = `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
-    console.log(`${timestamp} - 2FA Code: ${code}`);
+    const code = generateTotp(seedHex);
+    const ts = formatTimestamp(new Date());
+    const line = `${ts} - 2FA Code: ${code}`;
+    logLine(line);
   } catch (err) {
-    console.error('Cron error:', err.message);
-    process.exit(1);
+    console.error('cron error:', err.message || err);
   }
-})();
+}
+
+main();

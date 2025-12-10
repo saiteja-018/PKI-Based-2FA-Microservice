@@ -1,68 +1,42 @@
-// src/crypto/rsa.js
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const STUDENT_PRIVATE_KEY_PATH = process.env.STUDENT_PRIVATE_KEY_PATH || path.join(__dirname, '../../student_private.pem');
-const INSTRUCTOR_PUBLIC_KEY_PATH = process.env.INSTRUCTOR_PUBLIC_KEY_PATH || path.join(__dirname, '../../instructor_public.pem');
-
-const studentPrivateKeyPem = fs.readFileSync(STUDENT_PRIVATE_KEY_PATH, 'utf-8');
-const instructorPublicKeyPem = fs.readFileSync(INSTRUCTOR_PUBLIC_KEY_PATH, 'utf-8');
+const PRIVATE_KEY_PATH =
+  process.env.STUDENT_PRIVATE_KEY_PATH ||
+  path.join(__dirname, '..', '..', 'student_private.pem');
 
 function decryptSeed(encryptedSeedB64) {
-  try {
-    const encryptedBuffer = Buffer.from(encryptedSeedB64, 'base64');
-
-    const decrypted = crypto.privateDecrypt(
-      {
-        key: studentPrivateKeyPem,
-        padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
-        oaepHash: 'sha256',
-      },
-      encryptedBuffer
-    );
-
-    const hexSeed = decrypted.toString('utf-8').trim();
-
-    if (!/^[0-9a-f]{64}$/.test(hexSeed)) {
-      throw new Error('Invalid seed format');
-    }
-
-    return hexSeed;
-  } catch (err) {
-    console.error('decryptSeed error:', err.message);
-    throw err;
+  // Defensive: ensure we operate on a string input
+  if (typeof encryptedSeedB64 !== 'string') {
+    encryptedSeedB64 = String(encryptedSeedB64 || '');
   }
-}
+  const privateKeyPem = fs.readFileSync(PRIVATE_KEY_PATH, 'utf8');
 
-// RSA-PSS-SHA256 sign
-function signMessage(message) {
-  const sign = crypto.createSign('sha256');
-  sign.update(message, 'utf-8');
-  sign.end();
-  const signature = sign.sign({
-    key: studentPrivateKeyPem,
-    padding: crypto.constants.RSA_PKCS1_PSS_PADDING,
-    saltLength: crypto.constants.RSA_PSS_SALTLEN_MAX_SIGN,
-  });
-  return signature; // Buffer
-}
+  const buffer = Buffer.from(encryptedSeedB64, 'base64');
 
-// Encrypt data with instructor public key using OAEP-SHA256
-function encryptWithPublicKey(dataBuffer) {
-  const encrypted = crypto.publicEncrypt(
+  const decrypted = crypto.privateDecrypt(
     {
-      key: instructorPublicKeyPem,
+      key: privateKeyPem,
       padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
-      oaepHash: 'sha256',
+      oaepHash: 'sha256'
     },
-    dataBuffer
+    buffer
   );
-  return encrypted; // Buffer
+
+  // Expect a UTF-8 64-char hex string payload
+  const seedHex = decrypted.toString('utf8').trim();
+  if (seedHex.length !== 64) {
+    throw new Error(`Unexpected seed length: ${seedHex.length}`);
+  }
+
+  if (!/^[0-9a-f]{64}$/.test(seedHex)) {
+    throw new Error('Seed is not valid lowercase hex');
+  }
+
+  return seedHex;
 }
 
 module.exports = {
-  decryptSeed,
-  signMessage,
-  encryptWithPublicKey,
+  decryptSeed
 };

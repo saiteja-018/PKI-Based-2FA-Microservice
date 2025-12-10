@@ -1,26 +1,25 @@
-// src/services/verify2FAHandler.js
-const { loadSeed } = require('./seedService');
-const { verifyTotpCode } = require('../crypto/totp');
+const { getSeed } = require('./seedService');
+const { verifyTotp } = require('../crypto/totp');
 
 async function verify2FAHandler(req, res) {
-  const { code } = req.body || {};
-
-  if (!code) {
-    return res.status(400).json({ error: 'Missing code' });
-  }
-
   try {
-    const hexSeed = await loadSeed();
-    if (!hexSeed) {
+    const { code } = req.body || {};
+    if (!code) {
+      return res.status(400).json({ error: 'Missing code' });
+    }
+
+    const seedHex = getSeed();
+    if (!seedHex) {
       return res.status(500).json({ error: 'Seed not decrypted yet' });
     }
 
-    const valid = verifyTotpCode(hexSeed, code, 1); // ±1 period
+    const valid = verifyTotp(seedHex, code, 1);
+
     return res.json({ valid });
   } catch (err) {
-    console.error('verify-2fa endpoint error:', err.message);
+    console.error('verify-2fa error:', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
 
-module.exports = { verify2FAHandler };
+module.exports = verify2FAHandler;

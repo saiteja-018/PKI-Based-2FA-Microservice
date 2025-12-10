@@ -1,4 +1,4 @@
-# ===== Stage 1: Builder =====
+# Build stage
 FROM node:20-slim AS builder
 
 WORKDIR /app
@@ -8,36 +8,35 @@ RUN npm install --only=production
 
 COPY . .
 
-# ===== Stage 2: Runtime =====
+# Runtime stage
 FROM node:20-slim
 
-ENV NODE_ENV=production
-ENV TZ=UTC
-
-WORKDIR /app
-
-# Install cron + timezone data
+# Install cron + tzdata
 RUN apt-get update && \
     apt-get install -y cron tzdata && \
     ln -fs /usr/share/zoneinfo/UTC /etc/localtime && \
     dpkg-reconfigure -f noninteractive tzdata && \
-    apt-get clean && rm -rf /var/lib/apt/lists/*
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
 
 # Copy built app
 COPY --from=builder /app /app
 
-# Create persistent dirs
+# Create data + cron output dirs
 RUN mkdir -p /data /cron && \
     chmod 755 /data /cron
 
-# Install cron job
+# Install crontab
 RUN chmod 644 /app/cron/2fa-cron && \
     crontab /app/cron/2fa-cron
 
-# Volumes
-VOLUME ["/data", "/cron"]
+ENV PORT=8080
+ENV DATA_DIR=/data
+ENV STUDENT_PRIVATE_KEY_PATH=/app/student_private.pem
+ENV INSTRUCTOR_PUBLIC_KEY_PATH=/app/instructor_public.pem
 
 EXPOSE 8080
 
-# Start cron and the Express server
+# Start cron AND node server
 CMD service cron start && node src/server.js

@@ -1,22 +1,21 @@
-// src/services/generate2FAHandler.js
-const { loadSeed } = require('./seedService');
-const { generateTotpCode, getRemainingValiditySeconds } = require('../crypto/totp');
+const { getSeed } = require('./seedService');
+const { generateTotp, secondsRemainingInStep } = require('../crypto/totp');
 
 async function generate2FAHandler(req, res) {
   try {
-    const hexSeed = await loadSeed();
-    if (!hexSeed) {
+    const seedHex = getSeed();
+    if (!seedHex) {
       return res.status(500).json({ error: 'Seed not decrypted yet' });
     }
 
-    const code = generateTotpCode(hexSeed);
-    const valid_for = getRemainingValiditySeconds();
+    const code = generateTotp(seedHex);
+    const valid_for = secondsRemainingInStep();
 
     return res.json({ code, valid_for });
   } catch (err) {
-    console.error('generate-2fa endpoint error:', err.message);
+    console.error('generate-2fa error:', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
 
-module.exports = { generate2FAHandler };
+module.exports = generate2FAHandler;
